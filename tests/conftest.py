@@ -211,6 +211,12 @@ def pytest_sessionstart(session: pytest.Session) -> Iterator[None]:
     temporary_data = tempfile.TemporaryDirectory(prefix="scb-pytest-")
     session.config.add_cleanup(temporary_data.cleanup)
     root = Path(temporary_data.name).resolve()
+    _isolation = Isolation(original_dirs, root, original_docker_config)
+    # Workers must inherit the original user directories to protect them.
+    # The xdist controller only needs isolation state to handle test reports.
+    if session.config.pluginmanager.hasplugin("dsession"):
+        return (yield)
+
     patch = pytest.MonkeyPatch()
     session.config.add_cleanup(patch.undo)
     patch.setattr(sys, "dont_write_bytecode", True)
@@ -223,7 +229,6 @@ def pytest_sessionstart(session: pytest.Session) -> Iterator[None]:
     docker_config = root / "docker"
     docker_config.mkdir(mode=0o700)
     patch.setenv("DOCKER_CONFIG", str(docker_config))
-    _isolation = Isolation(original_dirs, root, original_docker_config)
     return (yield)
 
 

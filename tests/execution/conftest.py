@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,6 +14,28 @@ from slop_code.execution.models import CommandConfig
 from slop_code.execution.session import Session
 from slop_code.execution.snapshot import Snapshot
 from slop_code.execution.workspace import Workspace
+
+
+@pytest.fixture
+def wait_for_process_exit() -> Callable[[int], None]:
+    """Assert that a descendant stops running before the deadline."""
+
+    def wait(pid: int) -> None:
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+                if sys.platform == "linux":
+                    # An orphan can remain a zombie until its adopter reaps it.
+                    stat = Path(f"/proc/{pid}/stat").read_text()
+                    if stat.rpartition(") ")[2].startswith("Z "):
+                        return
+            except (ProcessLookupError, FileNotFoundError):
+                return
+            time.sleep(0.02)
+        pytest.fail(f"Process {pid} outlived its process group")
+
+    return wait
 
 
 @pytest.fixture

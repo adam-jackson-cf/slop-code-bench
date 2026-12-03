@@ -15,7 +15,14 @@ import pytest
 
 
 @pytest.mark.boundary
-def test_isolation_reports_caught_violations(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "xdist_args",
+    [[], ["-p", "xdist.plugin", "-n", "2", "--dist=loadfile"]],
+    ids=["serial", "parallel"],
+)
+def test_isolation_reports_caught_violations(
+    tmp_path: Path, xdist_args: list[str]
+) -> None:
     original = tmp_path / "original-home"
     original.mkdir()
     sentinel = original / "sentinel"
@@ -101,7 +108,15 @@ def test_permitted_boundaries():
 """
     )
     result = subprocess.run(  # noqa: S603 - fixed Python and pytest arguments
-        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "-q",
+            *xdist_args,
+        ],
         cwd=tmp_path,
         env={
             **os.environ,
@@ -125,7 +140,14 @@ def test_permitted_boundaries():
 
 
 @pytest.mark.boundary
-def test_fail_on_skip_without_terminal_reporter(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "xdist_args",
+    [[], ["-p", "xdist.plugin", "-n", "2", "--dist=loadfile"]],
+    ids=["serial", "parallel"],
+)
+def test_fail_on_skip_without_terminal_reporter(
+    tmp_path: Path, xdist_args: list[str]
+) -> None:
     shutil.copyfile(
         Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py"
     )
@@ -142,6 +164,7 @@ def test_fail_on_skip_without_terminal_reporter(tmp_path: Path) -> None:
             "-p",
             "no:cacheprovider",
             "--fail-on-skip",
+            *xdist_args,
         ],
         cwd=tmp_path,
         env={

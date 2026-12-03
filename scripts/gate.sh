@@ -40,7 +40,8 @@ static_checks() {
 # the same wall-clock budget and process group.
 if [[ "$#" == 1 && "$1" == --ci-worker ]]; then
 	static_checks
-	"${offline[@]}" pytest -p no:cacheprovider --fail-on-skip -m 'not live' --cov --cov-branch --cov-report=term
+	"${offline[@]}" pytest -n auto --dist=loadfile -p no:cacheprovider \
+		--fail-on-skip -m 'not live' --cov --cov-branch --cov-report=term
 	exit
 fi
 
