@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 import time
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -15,18 +16,6 @@ from slop_code.execution.local_streaming import LocalEnvironmentSpec
 from slop_code.execution.models import CommandConfig
 from slop_code.execution.models import SetupConfig
 from slop_code.execution.runtime import RuntimeResult
-
-
-def _wait_for_process_exit(pid: int, timeout: float = 2.0) -> None:
-    """Assert that a process is gone before the deadline."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.02)
-    pytest.fail(f"Process {pid} outlived its process group")
 
 
 def _descendant_command(child_pid_file: Path) -> str:
@@ -351,7 +340,10 @@ class TestLocalExecRuntimeExecute:
         assert result.elapsed < 1.0
 
     def test_execute_timeout_terminates_descendants(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Timeout terminates a child that inherits the parent's pipes."""
         child_pid_file = tmp_path / "timeout-child.pid"
@@ -365,7 +357,7 @@ class TestLocalExecRuntimeExecute:
             result = runtime.execute(env={}, stdin=None, timeout=0.2)
             assert time.monotonic() - started < 3
             assert result.timed_out is True
-            _wait_for_process_exit(int(child_pid_file.read_text()))
+            wait_for_process_exit(int(child_pid_file.read_text()))
         finally:
             runtime.cleanup()
 
@@ -472,7 +464,10 @@ class TestLocalExecRuntimeCleanup:
 
     @pytest.mark.boundary
     def test_cleanup_terminates_descendant_after_parent_exits(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Cleanup kills descendants after execute has reaped their parent."""
         child_pid_file = tmp_path / "exited-parent-child.pid"
@@ -488,7 +483,7 @@ class TestLocalExecRuntimeCleanup:
             started = time.monotonic()
             runtime.cleanup()
             assert time.monotonic() - started < 3
-            _wait_for_process_exit(int(child_pid_file.read_text()))
+            wait_for_process_exit(int(child_pid_file.read_text()))
         finally:
             runtime.cleanup()
 

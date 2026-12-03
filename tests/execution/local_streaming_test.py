@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shlex
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -18,18 +19,6 @@ from slop_code.execution.models import SetupConfig
 from slop_code.execution.runtime import RuntimeEvent
 from slop_code.execution.runtime import RuntimeResult
 from slop_code.execution.runtime import SolutionRuntimeError
-
-
-def _wait_for_process_exit(pid: int, timeout: float = 2.0) -> None:
-    """Assert that a process is gone before the deadline."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.02)
-    pytest.fail(f"Process {pid} outlived its process group")
 
 
 def _descendant_command(child_pid_file: Path) -> str:
@@ -454,7 +443,10 @@ class TestLocalStreamingRuntimeKill:
 
     @pytest.mark.boundary
     def test_kill_terminates_running_process(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Kill terminates a ready parent and its descendant within a deadline."""
         child_pid_file = tmp_path / "child.pid"
@@ -475,7 +467,7 @@ class TestLocalStreamingRuntimeKill:
             child_pid = int(child_pid_file.read_text())
             runtime.kill()
             assert proc.wait(timeout=2) is not None
-            _wait_for_process_exit(child_pid)
+            wait_for_process_exit(child_pid)
         finally:
             runtime.cleanup()
             if proc.stdout is not None:
@@ -528,7 +520,10 @@ class TestLocalStreamingRuntimeCleanup:
 
     @pytest.mark.boundary
     def test_cleanup_terminates_process_group(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Cleanup terminates a parent and its descendant within a deadline."""
         child_pid_file = tmp_path / "cleanup-child.pid"
@@ -549,7 +544,7 @@ class TestLocalStreamingRuntimeCleanup:
             runtime.cleanup()
             assert time.monotonic() - started < 3
             assert proc.wait(timeout=2) is not None
-            _wait_for_process_exit(int(child_pid_file.read_text()))
+            wait_for_process_exit(int(child_pid_file.read_text()))
         finally:
             runtime.cleanup()
             if proc.stdout is not None:
@@ -559,7 +554,10 @@ class TestLocalStreamingRuntimeCleanup:
 
     @pytest.mark.boundary
     def test_cleanup_terminates_descendant_after_parent_exits(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Cleanup kills descendants after their direct parent exits."""
         child_pid_file = tmp_path / "exited-parent-child.pid"
@@ -577,7 +575,7 @@ class TestLocalStreamingRuntimeCleanup:
             started = time.monotonic()
             runtime.cleanup()
             assert time.monotonic() - started < 3
-            _wait_for_process_exit(int(child_pid_file.read_text()))
+            wait_for_process_exit(int(child_pid_file.read_text()))
         finally:
             runtime.cleanup()
             if proc.stdout is not None:
@@ -760,7 +758,10 @@ class TestLocalStreamingRuntimeIntegration:
             runtime.cleanup()
 
     def test_timeout_terminates_process_group(
-        self, local_spec: LocalEnvironmentSpec, tmp_path: Path
+        self,
+        local_spec: LocalEnvironmentSpec,
+        tmp_path: Path,
+        wait_for_process_exit: Callable[[int], None],
     ) -> None:
         """Timeout reaps a parent and descendant that inherit output pipes."""
         child_pid_file = tmp_path / "timeout-child.pid"
@@ -780,7 +781,7 @@ class TestLocalStreamingRuntimeIntegration:
             result = finished.result
             assert result is not None
             assert result.timed_out is True
-            _wait_for_process_exit(int(child_pid_file.read_text()))
+            wait_for_process_exit(int(child_pid_file.read_text()))
         finally:
             runtime.cleanup()
 
