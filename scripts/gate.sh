@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
-	printf '%s\n' 'Usage: scripts/gate.sh --prepare-only | --tier commit | --tier ci [--skip-audit]' >&2
+	printf '%s\n' 'Usage: scripts/gate.sh --prepare-only | --tier edit | --tier commit | --tier ci [--skip-audit]' >&2
 	exit 2
 }
 
@@ -51,7 +51,7 @@ fi
 tier=$2
 shift 2
 case "$tier:$*" in
-commit: | ci: | ci:--skip-audit) ;;
+edit: | commit: | ci: | ci:--skip-audit) ;;
 *) usage ;;
 esac
 
@@ -88,7 +88,10 @@ run_timed() {
 	return "$status"
 }
 
-if [[ "$tier" == commit ]]; then
+if [[ "$tier" == edit ]]; then
+	static_checks
+	run_timed 120 "${pytest[@]}" -m 'not boundary and not live'
+elif [[ "$tier" == commit ]]; then
 	static_checks
 	run_timed 120 "${pytest[@]}" -m 'not boundary and not live'
 	# Shared fixtures, configuration, and application code can affect any
